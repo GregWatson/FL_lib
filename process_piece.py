@@ -4,6 +4,7 @@ import numpy as np
 from fl_types import J_Piece
 from find_rotation import find_rotation
 from fl_core import rotate_line, show_image, get_bounding_box_from_lines, convert_img_to_bgr
+from fl_core import convert_img_to_binary, make_curve_contiguous, get_bbox_from_points
 from find_corners import find_approx_corners, find_better_corners
 from fl_pad_and_scale import fl_pad_and_scale
 from find_triangles import find_triangles_from_corners
@@ -63,8 +64,13 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
     piece.rot['edges_image_grey'] = rotated_image_grey
     piece.rot['img_w'], piece.rot['img_h'] = rotated_image_grey.shape[1], rotated_image_grey.shape[0]
     rotated_edges = cv2.warpAffine(orig_edges.copy(), rotation_matrix, (piece.rot['img_w'], piece.rot['img_h']))
+    rotated_edges = convert_img_to_binary(rotated_edges, thresh=127)
+    # show_image(rotated_edges, str=f"Rot edges to binary {info.id}", max_side=None, scale = 4.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
+    curve_points = make_curve_contiguous(rotated_edges)
 
-    # Rotate the lines we found as well for debugging purposes , and draw them on the rotated image. 
+    # show_image(rotated_edges, str=f"Rot edges curve made contiguous {info.id}", max_side=None, scale = 4.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
+
+    # Rotate the lines we found as well for debugging purposes, and draw them on the rotated image. 
     # This will help us see if the rotation is correct and if the lines are aligned with the edges 
     # of the piece after rotation. We can also use this to find the corners of the piece after rotation, 
     # which will be useful for further processing steps like matching pieces together.
@@ -77,17 +83,25 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
     else:
         return False
 
-    # Find the corners of the piece
+    # Find the corners of the piece using lines
     approx_corners, blank_keep_outs, tab_keep_outs = find_approx_corners(rotated_lines, (tl_x, tl_y), (br_x, br_y), end_to_end_dist_thresh=20, debug=debug)
-    # print(f"Approx corners are: {approx_corners}")
-
-    # Refine the corner pixel selection
+    # Refine the corner pixel selection using just pixels
     corners = find_better_corners(rotated_edges, approx_corners)
+
+    for corner_point in [ col for row in corners for col in row if col]:
+        _, point, _ = corner_point
+        assert point in curve_points, f"Piece: Corner point {point} is not found in curve_points"
+
+    # Get the start and end indexes for curve_points that contain each of the 4 sides NESW of the piece.
+    side_curves = piece.get_side_curves(corners, curve_points)
 
     if len(corners) == 2: # [[TL, TR], [BL, BR]].
         piece.rot['corners'] = corners
         piece.rot['blank_keep_outs'] = blank_keep_outs
         piece.rot['tab_keep_outs'] = tab_keep_outs
+        piece.rot['curve_points'] = curve_points
+        piece.rot['side_curves'] = side_curves
+        piece.rot['curves_img'] = rotated_edges
     else:
         return False
 
@@ -98,15 +112,25 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
         for corner_point in [ col for row in corners for col in row if col]:
             _, point, _ = corner_point
             cv2.circle(rotated_edges_bgr, (int(point[0]), int(point[1])), 4, (0, 0, 200), 2)
-        show_image(rotated_edges_bgr, str=f"Rot edges and better corners {info.id}", max_side=None, wait_for_key=False)
 
+        show_image(rotated_edges, str=f"Rot edges and better corners {info.id}", max_side=None, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
 
+    # curve_points = get_curve_points(rotated_edges, corners[0][0][1])
+    # print(f"Found {len(curve_points)} points on the entire piece curve.")
+
+    # # Check corners are on the curve
+    # for corner_point in [ col for row in corners for col in row if col]:
+    #     _, point, _ = corner_point
+    #     if not point in curve_points:
+    #         raise ValueError(f"Corner {point} was not found on the curve.")
+    # else:
+    #     print(f"All corner points were located corretly.")
     
     # Get triangles formed by corners and the point furthest from the line between 2 corners.
     # Operate on rotated edge image.
     triangles, side_types, piece_type, dir = find_triangles_from_corners(rotated_edges, corners, debug=debug)
     if not triangles or not side_types or not dir: return False
-    print(f"Side Types are : {side_types}")
+    # print(f"Side Types are : {side_types}")
     if len(triangles) == 4:
         piece.dir = dir
         for tri, et in zip(triangles, side_types):
@@ -115,6 +139,10 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
             piece.info.piece_type = piece_type
     else:
         return False
+
+    for dir in 'NESW':
+        curve_img = piece.get_curve_image(dir) # will print out the start and end points of the curve for each side.
+        show_image(curve_img, str=f"Curve for {dir} Piece:  {info.id}", max_side=None, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
 
 
     if debug:
@@ -133,6 +161,6 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
         for corner_point in [ col for row in corners for col in row if col]:
             _, point, angle_rad = corner_point
             cv2.circle(rotated_image, (int(point[0]), int(point[1])), 10, (0, 0, int(255*angle_rad/(2*np.pi))), -1)
-        show_image(rotated_image, str=f"Corners {info.id}", max_side=1000, wait_for_key=True)
+        show_image(rotated_image, str=f"Corners {info.id}", max_side=1000, wait_for_key=False)
 
     return True

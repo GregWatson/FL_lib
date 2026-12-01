@@ -65,12 +65,12 @@ def find_triangles_from_corners(img, corners, debug=False):
         if debug: img_copy = img.copy()
 
         sx,sy = side_midpoint
-        while sx >= 0 and sx < img_w and sy >= 0 and sy < img_h and img[sy][sx] < thresh:
+        while (sx + side_normal[0] >= 0 and sx + side_normal[0] < img_w and sy + side_normal[1] >= 0 and sy + side_normal[1] < img_h and img[sy + side_normal[1], sx + side_normal[0]] < thresh):
             sx += side_normal[0]
             sy += side_normal[1]
         max_dist = point_to_infinite_line_distance((sx, sy), corner1, corner2)
         furthest_point = (sx, sy)
-        img[sy][sx] = 0 # mark as checked
+        img[sy,sx] = 0 # mark as checked
 
         # Now expand out from the point we found to find other points and find the furthest.
         unchecked_points = get_adjacent_points(img, (sx, sy), thresh=thresh)
@@ -83,7 +83,7 @@ def find_triangles_from_corners(img, corners, debug=False):
             px, py = unchecked_points.pop(0)
             #if side_name == 'W': 
             #    print(f"{side_name} {num_to_check}: Checking at point {px},{py}. val = {img[py][px]}")
-            if img[py][px] >= thresh:
+            if img[py,px] >= thresh:
                 num_to_check -= 1
                 # Check not too close to corner
                 skip = False
@@ -102,7 +102,7 @@ def find_triangles_from_corners(img, corners, debug=False):
                 # update_min_max_from_center((px,py), (cx,cy), nearest_points, furthest_points, side_normal, dist_thresh=dist_thresh)
 
                 unchecked_points.extend(get_adjacent_points(img, (px, py), thresh=thresh))
-            img[py][px] = 0 # mark as checked
+            img[py,px] = 0 # mark as checked
 
         # # Debug - show the points we found on the image.
         # if debug:

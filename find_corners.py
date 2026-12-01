@@ -1,5 +1,5 @@
 import numpy as np
-from fl_core import get_distance_between_2_points
+from fl_core import get_distance_between_2_points, get_box_pixel_list
 from polygon_angles import get_polygon_outer_angles
 from find_blanks import find_blank_areas
 from find_tabs import find_tab_areas
@@ -185,43 +185,15 @@ def find_approx_corners(lines_found, tl_bbox=None, br_bbox=None, end_to_end_dist
 
     return final_corners, blank_keep_outs, tab_keep_outs
 
-# Helper function
-# Calculate all the pixel positions that form the edge of a box centered 
-# at pointXY with edge length box_len, and that lie within a bounding box
-# 0 <= x < maxX, 0 <= y < maxY
-def get_box_pixel_list(pointXY, box_len, maxX, maxY):
-    half_len = box_len // 2
-    x_min = pointXY[0] - half_len
-    x_max = pointXY[0] + half_len 
-    y_min = pointXY[1] - half_len
-    y_max = pointXY[1] + half_len
-    pixels = []
-    if y_min >= 0:
-        for x in range(x_min, x_max + 1):
-            if x >=0 and x < maxX:  pixels.append((x, y_min))
-    if y_max < maxY:
-        for x in range(x_min, x_max + 1):
-            if x >=0 and x < maxX:  pixels.append((x, y_max))
-    if x_min >= 0:
-        for y in range(y_min + 1, y_max):
-            if y >= 0 and y < maxY:  pixels.append((x_min, y))
-    if x_max < maxX:
-        for y in range(y_min + 1, y_max):
-            if y >= 0 and y < maxY:  pixels.append((x_max, y))
-    #print(f"Box len {box_len}: ",end='')
-    #for p in pixels: print(f"({p[0]},{p[1]}) ", end='')
-    # print("")
-    return pixels
-
 # Helper function for find_better_corners.
 # Given an initial pixel location pointXY, search the image by scanning
 # pixels starting at pointXY and moving outwards.
 # Two phases:
 # 1: Find a pixel close to pointXY that is set (not black). Call this startXY
 # 2: Expand outwards from startXY until we have an expansion that doesnt find 
-#    any pixels set. Then return pixel that was set AND closest to img_corner.
+#    any pixels set. Then return the pixel that was set AND closest to img_corner.
 def find_better_corner(image, pointXY, img_corner):
-    min_white = 128 # pixel value to be a set pixel
+    min_white = 127 # pixel value to be a set pixel
     #print(f"find_better_corner: Initial Pixel at ({pointXY[0]},{pointXY[1]}) is {image[pointXY[1], pointXY[0]]}. img_corner is ({img_corner[0]},{img_corner[1]})")
     startXY = (pointXY[0], pointXY[1])
     if image[startXY[1],startXY[0]] < min_white:
@@ -243,7 +215,7 @@ def find_better_corner(image, pointXY, img_corner):
                 if box_len > max_box_len:
                     done = True
         assert box_len <= max_box_len, "Failed to find a set pixel within the maximum box size"
-    #print(f"Actual startXY is ({startXY[0]},{startXY[1]})")
+    # print(f"Actual startXY is ({startXY[0]},{startXY[1]})")
 
     # Phase 2
     best_corner = startXY
@@ -261,13 +233,14 @@ def find_better_corner(image, pointXY, img_corner):
                     found = True
                     best_distance = distance
                     best_corner = p
-                    #print(f"  New best corner: ({best_corner[0]},{best_corner[1]}) with distance {best_distance}")
+                    # print(f"  New best corner: ({best_corner[0]},{best_corner[1]}) with distance {best_distance}")
         if not found:
             break
         box_len += 2
     assert box_len <= max_box_len, "Failed to find a set pixel within the maximum box size of {}".format(max_box_len)
     # print(f"Better corner: Start ({startXY[0]},{startXY[1]}) -> ({best_corner[0]},{best_corner[1]})")
-    return best_corner
+    assert image[best_corner[1], best_corner[0]] >= min_white, "EEEK. Found Best corner but pixel is not set"
+    return (int(best_corner[0]), int(best_corner[1]))
 
 # Given a pixel location close to the real corner, try to find the real corner
 # by looking at the actual edge image to find the pixel closest to the image corner.

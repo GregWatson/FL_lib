@@ -29,9 +29,9 @@ def compute_triangle_match(p1: J_Piece, p2:J_Piece, dir:str):
 
     leg_diff = abs(p1_triangle.lengths[0] - p2_triangle.lengths[0]) + abs(p1_triangle.lengths[1] - p2_triangle.lengths[1])
     
-    dist = base_diff + leg_diff + angle_diff
+    match_value = base_diff + leg_diff + angle_diff
 
-    return dist
+    return match_value
 
 
 # Compute the quality of the match for the given piece, given the surrounding pieces.
@@ -79,7 +79,7 @@ def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, po
 
             # calculate the quality of the match using the surrounding pieces.
             match_quality = get_match_quality(possible, surrounding_pieces)
-            if match_quality < best_score:
+            if match_quality < best_score: # smaller is better
                 # print(f"  Found smaller match deviation: {match_quality} for piece {possible.info.id}")
 
                 best_score = match_quality

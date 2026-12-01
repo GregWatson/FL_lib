@@ -78,15 +78,23 @@ def build_edges(jigsaw):
         print("Placing {} edge.".format("left" if x == 0 else "right"))
         for y in range(jigsaw.dim[1]):
             find_and_place_best_piece_at_XY(jigsaw, x, y)
-            new_image = jigsaw.create_image_of_jigsaw()
-            show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
+            #new_image = jigsaw.create_image_of_jigsaw()
+            #show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
 
     print("Placing bottom edge")
     y = jigsaw.dim[1]-1 # bottom
     for x in range(jigsaw.dim[0]):
         find_and_place_best_piece_at_XY(jigsaw, x, y)
-        new_image = jigsaw.create_image_of_jigsaw()
-        show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
+        #new_image = jigsaw.create_image_of_jigsaw()
+        #show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
+
+def fill_middle(jigsaw):
+    """ Fill the pieces inside the jigsaw (not edge poieces)"""
+    for x in range(1, jigsaw.dim[0]-1): 
+        for y in range(1, jigsaw.dim[1]-1):
+            find_and_place_best_piece_at_XY(jigsaw, x, y)
+            new_image = jigsaw.create_image_of_jigsaw()
+            show_image(new_image, str="Jigsaw", max_side=1400, wait_for_key=True)
 
 
 
@@ -100,6 +108,8 @@ def solve_puzzle(jigsaw: Jigsaw, debug=False) -> bool:
     jigsaw.place_top_edge(edge_pieces)
 
     build_edges(jigsaw)
+
+    fill_middle(jigsaw)
 
     return True
 

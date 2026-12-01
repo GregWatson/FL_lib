@@ -230,11 +230,65 @@ def find_local_start_point(gray, last_point, size_thresh=100, color_thresh=255):
     return None
 
 
-def get_adjacent_points(gray, point, thresh=255):
+# Helper function
+# Calculate all the pixel positions that form the edge of a box centered 
+# at pointXY with edge length box_len, and that lie within a bounding box
+# 0 <= x < maxX, 0 <= y < maxY
+def get_box_pixel_list(pointXY, box_len, maxX, maxY):
+    assert box_len % 2 == 1, "Box length must be odd"  # 1,3,5,7...
+    half_len = box_len // 2
+    x_min = pointXY[0] - half_len
+    x_max = pointXY[0] + half_len 
+    y_min = pointXY[1] - half_len
+    y_max = pointXY[1] + half_len
+    pixels = []
+    if y_min >= 0:
+        for x in range(x_min, x_max + 1):
+            if x >=0 and x < maxX:  pixels.append((x, y_min))
+    if y_max < maxY:
+        for x in range(x_min, x_max + 1):
+            if x >=0 and x < maxX:  pixels.append((x, y_max))
+    if x_min >= 0:
+        for y in range(y_min + 1, y_max):
+            if y >= 0 and y < maxY:  pixels.append((x_min, y))
+    if x_max < maxX:
+        for y in range(y_min + 1, y_max):
+            if y >= 0 and y < maxY:  pixels.append((x_max, y))
+    # if box_len > 3:
+    #     print(f"P ({pointXY[0]},{pointXY[1]}):")
+    #     print(f"   Box len {box_len}: ",end='')
+    #     for p in pixels: print(f"{p[0]},{p[1]} ", end='')
+    #     print("")
+    return pixels
+
+# Given a point XY, search in expanding squares around pointXY until we find at least one
+# pixel that is set and not in visited. If we hit max_box_len and nothing found then return None.
+# If we find several all in the same box then return all
+def find_nearest_pixels(pointXY, img, visited, max_box_len):
+    for box_len in range(1, max_box_len, 2):
+        pixels = get_box_pixel_list(pointXY, box_len, img.shape[1], img.shape[0])
+        if len(pixels):
+            candidates = [p for p in pixels if p not in visited and img[p[1], p[0]] >= 127]
+            if candidates:
+                return candidates
+
+    # cv2.rectangle(img, (pointXY[0]-max_box_len//2, pointXY[1]-max_box_len//2), (pointXY[0]+max_box_len//2, pointXY[1]+max_box_len//2), (127,127,127), 1)        
+    return None
+
+# Given a point XY, search in expanding squares around pointXY until we find a
+# pixel that is set and not in visited. If we hit max_box_len and nothing found then return None.
+def find_nearest_pixel(pointXY, img, visited, max_box_len):
+    candidates = find_nearest_pixels(pointXY, img, visited, max_box_len) # sorted by length, nearest first
+    if candidates: return candidates[0] 
+    return None
+
+# return the list of locations of all pixels in the image that are set (i.e. have a value greater than 127)
+# only explore within a square radius of max_box_len around the startXY point.
+def get_adjacent_points(gray, point, radius=1,thresh=127):
     x, y = point
     adjacent_points = []
-    for dy in range(-1, 2):
-        for dx in range(-1, 2):
+    for dy in range(-radius, 1+radius):
+        for dx in range(-radius, 1+radius):
             if dx == 0 and dy == 0:
                 continue
             new_x = x + dx
@@ -246,7 +300,29 @@ def get_adjacent_points(gray, point, thresh=255):
                     # print(f"Added adjacent point ({new_x}, {new_y}) to list.")
     return adjacent_points
 
-# returns 6 color palette and names. Colors are (B:G:R) tuples.
+# Given an image that contains a single curve defined by non-zero pixel values, 
+# and a starting point (startXY) on the curve,
+# return a list that contains all the points on the curve until you return to the 
+# original startpoint or there are no more pixels set.
+def get_curve_points(img_grey, startXY):
+    if img_grey[startXY[1], startXY[0]] == 0:
+        raise ValueError(f"Starting point {startXY} is not on the curve (pixel value is 0).")
+
+    curve_points = [startXY]
+    visited = set(curve_points)
+    current_point = startXY
+
+    while True:
+        next_points = find_nearest_pixels(current_point, img_grey, visited, max_box_len=20)
+        if next_points is None:
+            # print(f"At {current_point} and cannot find any more set pixels.")
+            return curve_points
+        curve_points.extend(next_points)
+        for next_point in next_points: visited.add(next_point)
+        current_point = next_points[0]
+
+
+# Returns 6 color palette and names. Colors are (B:G:R) tuples.
 def get_palette(palette_size=6):
     palette = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255)]
     names = ["Blue", "Green", "Red", "Cyan", "Magenta", "Yellow"]
@@ -269,14 +345,14 @@ def draw_triangle(image, pts3, color=(0, 255, 0), thickness=1):
 
 # show an image and optionally wait for a keypress (in which case delete the image)
 # scale or do not scale.
-def show_image(img, str="Image", max_side=1000, wait_for_key=True):
-    if max_side is None:
-        scale_factor = 1.0
+def show_image(img, str="Image", max_side=1000, scale= None,wait_for_key=True, interpolation=cv2.INTER_CUBIC):
+    if scale is not None:
+        scale_factor = scale
     else:
         x_scale_factor = max_side / img.shape[1]
         y_scale_factor = max_side / img.shape[0]
         scale_factor = min(x_scale_factor, y_scale_factor, 1.0)
-    resized_image = cv2.resize(img, (0, 0), fx=scale_factor, fy=scale_factor, interpolation=cv2.INTER_CUBIC)
+    resized_image = cv2.resize(img, (0, 0), fx=scale_factor, fy=scale_factor, interpolation=interpolation)
     cv2.imshow(str, resized_image)
     if wait_for_key:
         k = cv2.waitKey(0)
@@ -288,6 +364,18 @@ def print_histogram(values, bin_labels):
     scale = max(values)/60
     for i, v in enumerate(values):
         print(f"{bin_labels[i]} {int(values[i] / scale) * '#'}")
+
+def convert_img_to_binary(image, thresh=127):
+    if len(image.shape) == 2:
+        gray = image
+    elif len(image.shape) == 3:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    elif image.shape[2] == 4:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGRA2GRAY)
+    else:
+        raise ValueError(f"Unknown image shape dimension: {len(image.shape)}")
+
+    return np.where(gray >= thresh, 255, 0).astype(np.uint8)
 
 def convert_img_to_gray(image):
     if len(image.shape) == 2:
@@ -330,10 +418,53 @@ def convert_ImgA_to_same_type_as_ImgB(imgA, imgB):
         return convert_img_to_bgra(imgA)
     raise ValueError("Unsupported image type combination")
 
+# Given an image contining a curve, if the curve has any small (1 or 2 pixel) breaks then
+# join them up so that the curver is contiguous from start to finish.
+def make_curve_contiguous(img):
+    # find a starting point somewhere on the curve
+    x = img.shape[1]//2
+    for y in range(0,img.shape[0]//2):
+        if img[y, x] >= 127:
+            start_point = (x, y)
+            break
+    else:
+        raise ValueError("No starting point found on the curve.")
+    # follow the curve from start to finish and join up any breaks that are found.
+    curve_points = get_curve_points(img, start_point)
+    # print(f"make_curve_contiguous: Found {len(curve_points)} points on the curve.")
+    for i in range(len(curve_points)-1):
+        pt1 = curve_points[i]
+        pt2 = curve_points[i+1]
+        if abs(pt1[0]-pt2[0])>1 or abs(pt1[1]-pt2[1]) > 1:
+            cv2.line(img, pt1, pt2, 255, 1)
+            # print(f"--- Joined break between points {pt1} and {pt2}.")
+
+    curve_points = get_curve_points(img, start_point)
+
+    # check again - should not see any breaks now.
+    for i in range(len(curve_points)-1):
+        pt1 = curve_points[i]
+        pt2 = curve_points[i+1]
+        if abs(pt1[0]-pt2[0])>1 or abs(pt1[1]-pt2[1]) > 1:
+            # Ordering may be off so just check there is a pixel surrounding it
+            nearp = find_nearest_pixel(pt2, img, (pt2), max_box_len=3)
+            assert nearp is not None, f"make_curve_contiguous: Found a break at {pt2} that should have been joined."
+
+    # We don't know if we have gone round clockwise or anti-clockwise so we will need to fix it
+    # to make it always clockwise. If the average x value of the first 25% are on the left side 
+    # of the average x value of the whole curve then we are going anti-clockwise and need to reverse the order.
+    avg_x = sum(pt[0] for pt in curve_points[0:len(curve_points)//4]) / len(curve_points[0:len(curve_points)//4])
+    # print(f"Start x was {start_point[0]}  avg_x of first 25% = {avg_x} ")
+    if avg_x < sum(pt[0] for pt in curve_points) / len(curve_points):
+        curve_points.reverse()
+        # print(f"Reversed the order of the curve points to make it clockwise.")
+    return curve_points
+
 # Scale and place the foreground image onto the background image at the specified position and dimensions.
 # If no scaling is needed then leave fgnd_dimensions as None. 
 # The fgnd_position_2d is the top-left corner of where the foreground will be placed on the background.
 def scale_and_place_foreground_with_background(foreground, background,fgnd_position_2d, fgnd_dimensions=None):
+    print(f"scale_and_place_foreground_with_background: fgnd_position_2d={fgnd_position_2d}, fgnd_dimensions={fgnd_dimensions}")
     bgnd_bgra = convert_img_to_bgra(background)
     fgnd_img = convert_img_to_bgra(foreground)
 
@@ -347,7 +478,7 @@ def scale_and_place_foreground_with_background(foreground, background,fgnd_posit
 
     x_offset, y_offset = fgnd_position_2d
 
-    # print(f"foreground wxh = {fg_w},{fg_h}.  BG pos = {x_offset},{y_offset}.")
+    print(f"foreground w x h = {fg_w},{fg_h}.  BG pos = {x_offset},{y_offset}.")
     # Separate the BGR color channels and the Alpha channel
     fg_bgr = fg_resized[:, :, :3]
     alpha = fg_resized[:, :, 3] / 255.0  # Normalize alpha to range [0.0, 1.0]
