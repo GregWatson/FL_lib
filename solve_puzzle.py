@@ -78,8 +78,8 @@ def build_edges(jigsaw):
         print("Placing {} edge.".format("left" if x == 0 else "right"))
         for y in range(jigsaw.dim[1]):
             find_and_place_best_piece_at_XY(jigsaw, x, y)
-            #new_image = jigsaw.create_image_of_jigsaw()
-            #show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
+            new_image = jigsaw.create_image_of_jigsaw()
+            show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
 
     print("Placing bottom edge")
     y = jigsaw.dim[1]-1 # bottom

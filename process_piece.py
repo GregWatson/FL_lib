@@ -4,7 +4,7 @@ import numpy as np
 from fl_types import J_Piece
 from find_rotation import find_rotation
 from fl_core import rotate_line, show_image, get_bounding_box_from_lines, convert_img_to_bgr
-from fl_core import convert_img_to_binary, make_curve_contiguous, get_bbox_from_points
+from fl_core import convert_img_to_binary, make_curve_contiguous, draw_triangle
 from find_corners import find_approx_corners, find_better_corners
 from fl_pad_and_scale import fl_pad_and_scale
 from find_triangles import find_triangles_from_corners
@@ -60,7 +60,6 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
     # rotate the image around the point cx, cy by the rotation angle
     rotation_matrix = cv2.getRotationMatrix2D((cx, cy), rotation_angle, 1.0)
     rotated_image_grey = cv2.warpAffine(piece_image, rotation_matrix, (500, 500))
-    rotated_image = cv2.cvtColor(rotated_image_grey, cv2.COLOR_GRAY2BGR)
     piece.rot['edges_image_grey'] = rotated_image_grey
     piece.rot['img_w'], piece.rot['img_h'] = rotated_image_grey.shape[1], rotated_image_grey.shape[0]
     rotated_edges = cv2.warpAffine(orig_edges.copy(), rotation_matrix, (piece.rot['img_w'], piece.rot['img_h']))
@@ -113,7 +112,7 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
             _, point, _ = corner_point
             cv2.circle(rotated_edges_bgr, (int(point[0]), int(point[1])), 4, (0, 0, 200), 2)
 
-        show_image(rotated_edges, str=f"Rot edges and better corners {info.id}", max_side=None, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
+        # show_image(rotated_edges, str=f"Rot edges and better corners {info.id}", max_side=None, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
 
     # curve_points = get_curve_points(rotated_edges, corners[0][0][1])
     # print(f"Found {len(curve_points)} points on the entire piece curve.")
@@ -140,12 +139,20 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
     else:
         return False
 
-    for dir in 'NESW':
-        curve_img = piece.get_curve_image(dir) # will print out the start and end points of the curve for each side.
-        show_image(curve_img, str=f"Curve for {dir} Piece:  {info.id}", max_side=None, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
+    # Display the curves for each side
+    # for dir in 'NESW':
+    #     curve_img = piece.get_curve_image(dir) # will print out the start and end points of the curve for each side.
+    #     show_image(curve_img, str=f"Curve for {dir} Piece:  {info.id}", max_side=None, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
 
 
     if debug:
+        try:
+            rotated_edges_bgr # if earlier debug was on then this should be defined already
+        except NameError:
+            rotated_image = convert_img_to_bgr(rotated_edges)
+        else: # already defined
+            rotated_image = rotated_edges_bgr.copy()
+
         # draw bbox of lines on rotated image for debugging purposes
         cv2.rectangle(rotated_image, (int(tl_x), int(tl_y)), (int(br_x), int(br_y)), (255, 0, 0), 1)
 
@@ -155,12 +162,18 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
 
         # Show rotated lines
         for (x1,y1), (x2,y2) in rotated_lines:
-            cv2.line(rotated_image, (int(x1), int(y1)), (int(x2), int(y2)), (80, 255, 80), 3)
+            cv2.line(rotated_image, (int(x1), int(y1)), (int(x2), int(y2)), (80, 255, 80), 1)
 
         # Corners is list of lists [rows][cols]. 4 elements
         for corner_point in [ col for row in corners for col in row if col]:
             _, point, angle_rad = corner_point
             cv2.circle(rotated_image, (int(point[0]), int(point[1])), 10, (0, 0, int(255*angle_rad/(2*np.pi))), -1)
-        show_image(rotated_image, str=f"Corners {info.id}", max_side=1000, wait_for_key=False)
 
-    return True
+        # Triangles
+        for p_tri in triangles:
+            if len(p_tri.points) == 3:
+                draw_triangle(rotated_image, p_tri.points, color=(255,255,0), thickness=1)
+
+        show_image(rotated_image, str=f"FInal rotated image analysis {info.id}", max_side=1500, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
+
+    return True 

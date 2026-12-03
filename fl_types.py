@@ -282,6 +282,40 @@ class Jigsaw:
         self.placed = [[None for _ in range(width)] for _ in range(height)]
         self.num_pieces = height * width
 
+    def set_order(self, pieces):
+        """Given a list of pieces, order them from top left to bottom right, going row by row.
+           Use the centroid to determine location.
+           This is really just a debugging tool as it makes it easier to determine correct
+           piece matching if you know the ID of the adjacent pieces."""
+        for p in pieces:
+            print(f"Piece ID {p.info.id} has centroid {p.info.centroid}")
+        centroids = [p.info.centroid for p in pieces]
+        # get bbox of all centroids.
+        centroid_bbox = get_bbox_from_points(centroids)
+        assert centroid_bbox is not None, "Do not have valid centroid bbox"
+        bbox_w = int(abs(centroid_bbox[1][0] - centroid_bbox[0][0]))
+        bbox_h = int(abs(centroid_bbox[1][1] - centroid_bbox[0][1]))
+        print(f"bbox for centroids is {centroid_bbox}, w={bbox_w} h={bbox_h}")
+        xdim, ydim = self.dim[0], self.dim[1]
+        new_order = []; new_id = 0
+        row_height = bbox_h // (ydim - 1)
+        for row_id in range(ydim):
+            row_y_min = row_id * row_height - row_height // 2 + centroid_bbox[0][1]
+            row_y_max = row_y_min + row_height
+            row_pieces = [ p for p in pieces if (p.info.centroid[1] >= row_y_min and p.info.centroid[1] <= row_y_max) ]
+            row_pieces.sort(key=lambda x: x.info.centroid[0])
+            for p in row_pieces:
+                p.info.id = new_id
+                new_id += 1
+            new_order.extend(row_pieces)
+            # print(f"Row {row_y_min}:{row_y_max} = ")
+            # for p in row_pieces: print(f"{p.info.id} x={p.info.centroid[0]}  ",end='')
+            # print()
+
+        assert len(new_order) == self.num_pieces, f"Expected {self.num_pieces} pieces in new order, got {len(new_order)}"     
+        return new_order
+
+
     def get_placed_constraints(self, x:int, y:int) -> dict :
         constraints = {}
         if x==0: constraints['W'] = SideType.EDGE
@@ -391,4 +425,6 @@ class Jigsaw:
                     # (tlx, tly) = self.compute_tlx_tly_for_piece(x, y)
                     # main_img = scale_and_place_foreground_with_background(scaled_img, main_img, (tlx+10, tly+10), None)
                     main_img = scale_and_place_foreground_with_background(scaled_img, main_img, (x*approx_piece_w, y*approx_piece_w), None)
+                    cv2.putText(main_img, f"{piece.info.id}", (int((x+0.36)*approx_piece_w), int((y+0.4)*approx_piece_w)) , cv2.FONT_HERSHEY_SIMPLEX, 2.0, (100, 100, 100), 5)
+
         return main_img
