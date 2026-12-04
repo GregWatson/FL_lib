@@ -1,6 +1,8 @@
+import cv2
 import numpy as np
 from fl_types import J_Piece, PieceType, SideType
 from show_matching_pair import show_matching_pair
+from fl_core import show_image
 
 opp_dir = { 'N':'S', 'W':'E', 'S':'N', 'E':'W'}
 
@@ -33,8 +35,29 @@ def compute_triangle_match(p1: J_Piece, p2:J_Piece, dir:str):
 
     return match_value
 
+def  get_curve_match_value(piece,other_piece,dir):
+    print(f"get_curve_match_value: candidate has dir {piece.dir}  placed piece to {dir} of candidate has dir {other_piece.dir}")
+    piece_macro_rot = piece.compute_rot_difference(other_piece) * 90
+    print(f"  so need to rotate candidate piece by {piece_macro_rot} degrees")
+
+    # debug
+    piece_img = piece.get_curve_image(dir)
+    # rotate piece_img by piece_macro_rot radians
+    piece_img = cv2.warpAffine(piece_img, cv2.getRotationMatrix2D((piece_img.shape[1]//2,piece_img.shape[0]//2), piece_macro_rot, 1), (piece_img.shape[1],piece_img.shape[0]))
+    show_image(piece_img, str="Candidate curve", max_side=1400, scale = 2.0, wait_for_key=True)
+    placed_img = other_piece.get_curve_image(opp_dir[dir])
+    show_image(placed_img, str="Placed curve", max_side=1400, scale = 2.0, wait_for_key=True)
+    cv2.destroyWindow("Candidate curve")
+    cv2.destroyWindow("Placed curve")
+
+
+
+
+    return 0.0
 
 # Compute the quality of the match for the given piece, given the surrounding pieces.
+# surrounding_pieces is a map from direction (NESW) to either None or the piece that 
+# connected at that direction.
 def get_match_quality(piece, surrounding_pieces):
 
     match_value = float(0.0)
@@ -48,6 +71,10 @@ def get_match_quality(piece, surrounding_pieces):
         match_difference = compute_triangle_match(piece, other_piece, dir)
         match_value += match_difference
 
+        curve_match_value = get_curve_match_value(piece,other_piece,dir)
+        match_value += curve_match_value
+
+    print(f"    -- Match value for piece {piece.info.id} is {match_value}")
     return match_value
 
 # Given the one-to-four pieces surrounding an unplaced location, as well as the side
@@ -60,7 +87,7 @@ def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, po
     best_dir = None  # rotation for the best piece.
     for c,v in constraints.items(): print(f"  Constraint {c} is {v}")
     for possible in possibles:
-        print(f"  -- Looking at piece {possible.info.id} of type {possible.info.piece_type}")
+        # print(f"  -- Looking at piece {possible.info.id} of type {possible.info.piece_type}")
         if possible.info.piece_type not in constraints['P']: continue
 
         # get all the possible (1-4) different piece rotations that meet the constraints.

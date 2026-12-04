@@ -165,7 +165,13 @@ class J_Piece:
             s = self.get_sidetype_by_dir(d).sideType_String()
             r = r + f"{d}:{s} "
         return r
-    
+
+    # compute the directional difference between two pieces and return value in number of half radians
+    def compute_rot_difference(self, other_piece):
+        diff = { 0:0, 1:1, 2:2, 3:3, -1:3, -2:2, -3:1}
+        rot_amount = self.dir['N'] - other_piece.dir['N']
+        return diff[rot_amount]
+
     # Check that current piece direction satisfies the constraints.
     def piece_side_constraints_ok(self, constraints: dict, use_given_dir = False, given_dir = None):
         if use_given_dir: assert given_dir is not None
@@ -419,9 +425,9 @@ class Jigsaw:
                     rot_img = rotate_image(piece.rot["edges_image_grey"], macro_rotate_rads)
                     # scale back to original size
                     scale_factor = piece.orig['scale_factor'] * ( rot_img.shape[1] / approx_piece_w )
-                    print(f"Image shape[1] = {rot_img.shape[1]}, approx_piece_w = {approx_piece_w}, scale_factor = {scale_factor}")
+                    # print(f"Image shape[1] = {rot_img.shape[1]}, approx_piece_w = {approx_piece_w}, scale_factor = {scale_factor}")
                     scaled_img = cv2.resize(rot_img, (0, 0), fx=1.0/scale_factor, fy=1.0/scale_factor, interpolation=cv2.INTER_NEAREST)
-                    print(f"Scaled image by {1.0/scale_factor}")
+                    # print(f"Scaled image by {1.0/scale_factor}")
                     # (tlx, tly) = self.compute_tlx_tly_for_piece(x, y)
                     # main_img = scale_and_place_foreground_with_background(scaled_img, main_img, (tlx+10, tly+10), None)
                     main_img = scale_and_place_foreground_with_background(scaled_img, main_img, (x*approx_piece_w, y*approx_piece_w), None)

@@ -55,7 +55,7 @@ def build_top_edge(jigsaw: Jigsaw):
 
 def find_and_place_best_piece_at_XY(jigsaw, x, y):
         if jigsaw.placed[y][x] != None: return
-        print(f"Find and place best piece at ({x},{y})")
+        print(f"\n---- Find and place best piece at ({x},{y}) ---------------------------------")
         constraints = jigsaw.get_placed_constraints(x=x, y=y)
         surrounding_pieces = jigsaw.get_surrounding_pieces(x=x,y=y)
         if (x==5 and y==5): print(f"    Constraints at ({x},{y}) are {constraints}")

@@ -464,7 +464,7 @@ def make_curve_contiguous(img):
 # If no scaling is needed then leave fgnd_dimensions as None. 
 # The fgnd_position_2d is the top-left corner of where the foreground will be placed on the background.
 def scale_and_place_foreground_with_background(foreground, background,fgnd_position_2d, fgnd_dimensions=None):
-    print(f"scale_and_place_foreground_with_background: fgnd_position_2d={fgnd_position_2d}, fgnd_dimensions={fgnd_dimensions}")
+    # print(f"scale_and_place_foreground_with_background: fgnd_position_2d={fgnd_position_2d}, fgnd_dimensions={fgnd_dimensions}")
     bgnd_bgra = convert_img_to_bgra(background)
     fgnd_img = convert_img_to_bgra(foreground)
 
@@ -478,7 +478,7 @@ def scale_and_place_foreground_with_background(foreground, background,fgnd_posit
 
     x_offset, y_offset = fgnd_position_2d
 
-    print(f"foreground w x h = {fg_w},{fg_h}.  BG pos = {x_offset},{y_offset}.")
+    # print(f"foreground w x h = {fg_w},{fg_h}.  BG pos = {x_offset},{y_offset}.")
     # Separate the BGR color channels and the Alpha channel
     fg_bgr = fg_resized[:, :, :3]
     alpha = fg_resized[:, :, 3] / 255.0  # Normalize alpha to range [0.0, 1.0]
