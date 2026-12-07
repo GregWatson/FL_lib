@@ -140,10 +140,10 @@ class J_Piece:
             'triangles': [], # List of triangles. (P_Triangle)
             'curve_points': [], # List of points on the curve of the piece in CLOCKWISE order.
             'side_curves': [], # Start point index and end point index in curve_points for points making up curves for NESW
-            'curves_img': None # Modified inage to provide just the curves used in adge matching.
+            'curves_img': None # Modified image to provide just the curves used in edge matching.
         }
         self.dir = {} # Dict. maps 'NESW' to index(integer 0-3). Index used for triangle and side_types and side_curves.
-                      # Will get set to NESW -> 0 1 2 3 when piece is processed, but then 
+                      # Will get set to NESW -> 0 1 2 3 when piece is processed (orientation is unknown), but then 
                       # may change once the piece is placed in the jigsaw.
 
     def set_orientation(self, dir):
@@ -166,9 +166,10 @@ class J_Piece:
             r = r + f"{d}:{s} "
         return r
 
-    # compute the directional difference between two pieces and return value in number of half radians
+    # compute the directional difference between two pieces and return value in number of half radians.
+    # 1 = 90 degrees clockwise 2 = 180 degrees, 3 = 270 degrees
     def compute_rot_difference(self, other_piece):
-        diff = { 0:0, 1:1, 2:2, 3:3, -1:3, -2:2, -3:1}
+        diff = { 0:0, 1:3, 2:2, 3:1, -1:1, -2:2, -3:3}
         rot_amount = self.dir['N'] - other_piece.dir['N']
         return diff[rot_amount]
 
@@ -233,13 +234,9 @@ class J_Piece:
             print(f"Side curve for {'NESW'[ix]} has start curve index {start_pos} {curve_points[start_pos]} and end curve index {end_pos} {curve_points[end_pos]}")
         return side_curves
 
-    def get_curve_points_for_dir(self, dir):
-        """ Get the actual pixel curves for the given side dir of the piece. This will be useful for matching pieces together later on.
-        dir: 'N', 'E', 'S', or 'W'
+    def get_curve_points_by_index(self, side_index):
+        """ Given curve index (0-3), return the actual list of pixels for that curve.
         """
-        if dir not in self.dir:
-            raise ValueError(f"Invalid direction {dir}. Must be one of 'N', 'E', 'S', or 'W'.   Perhaps it's not set yet???")
-        side_index = self.dir[dir]
         if not self.rot['side_curves'] or len(self.rot['side_curves']) != 4:
             raise ValueError("Side curves have not been computed yet.")
         start_idx, end_idx = self.rot['side_curves'][side_index]
@@ -251,6 +248,15 @@ class J_Piece:
             return curve_points[start_idx:end_idx + 1]
         else:
             return curve_points[start_idx:] + curve_points[:end_idx + 1]
+
+
+    def get_curve_points_for_dir(self, dir):
+        """ Given direction (NESW)  return the actual list of pixels for that curve.
+        """
+        if dir not in self.dir:
+            raise ValueError(f"Invalid direction {dir}. Must be one of 'N', 'E', 'S', or 'W'.   Perhaps it's not set yet???")
+        side_index = self.dir[dir]
+        return self.get_curve_points_by_index(side_index)
     
     def get_curve_image(self, dir):
         curve_points = self.get_curve_points_for_dir(dir)

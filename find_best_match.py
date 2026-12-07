@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 from fl_types import J_Piece, PieceType, SideType
 from show_matching_pair import show_matching_pair
-from fl_core import show_image
+from fl_core import show_image, rotate_list_of_points, rotate_point, translate_points, show_list_of_points
 
 opp_dir = { 'N':'S', 'W':'E', 'S':'N', 'E':'W'}
 
@@ -35,21 +35,81 @@ def compute_triangle_match(p1: J_Piece, p2:J_Piece, dir:str):
 
     return match_value
 
-def  get_curve_match_value(piece,other_piece,dir):
-    print(f"get_curve_match_value: candidate has dir {piece.dir}  placed piece to {dir} of candidate has dir {other_piece.dir}")
-    piece_macro_rot = piece.compute_rot_difference(other_piece) * 90
-    print(f"  so need to rotate candidate piece by {piece_macro_rot} degrees")
+def  get_curve_match_value(piece, placed_piece, dir):
+    """dir is the side (NESW) of the candidate piece that could match with the placed piece"""
 
-    # debug
-    piece_img = piece.get_curve_image(dir)
-    # rotate piece_img by piece_macro_rot radians
-    piece_img = cv2.warpAffine(piece_img, cv2.getRotationMatrix2D((piece_img.shape[1]//2,piece_img.shape[0]//2), piece_macro_rot, 1), (piece_img.shape[1],piece_img.shape[0]))
-    show_image(piece_img, str="Candidate curve", max_side=1400, scale = 2.0, wait_for_key=True)
-    placed_img = other_piece.get_curve_image(opp_dir[dir])
-    show_image(placed_img, str="Placed curve", max_side=1400, scale = 2.0, wait_for_key=True)
-    cv2.destroyWindow("Candidate curve")
-    cv2.destroyWindow("Placed curve")
+    # Need to get the index of the actual curve on the placed piece (not the dir)
+    placed_piece_side_index = placed_piece.dir[opp_dir[dir]] # 0 - 3 where 0 was North side BEFORE rotation, 1 was East etc.
 
+    # Get curve index of the matching side on the candidate piece.
+    candidate_side_index = piece.dir[dir]
+
+    # Need to rotate the candidate side so that it is on the OPPOSITE side to the placed curve.
+    # So if the placed curve is located at side 1 then we need to rotate the candidate side to be at
+    # place 3.  Number of 90 degree rots = ((target_side + 4) - current side) % 4
+
+    # First compute the target side for the candidate: it's the side opposite the placed piece.
+    candidate_target_side = (placed_piece_side_index + 2) % 4 
+
+    num_90_cw_rots = ((candidate_target_side + 4) - candidate_side_index) % 4
+
+    print(f"Placed curve is side index {placed_piece_side_index}. Candidate is side index {candidate_side_index} and must go to side {candidate_target_side} so rot {num_90_cw_rots} 90 degree cw rots")
+
+    piece_macro_rot = num_90_cw_rots * 90
+    candidate_curve_points = piece.get_curve_points_by_index(candidate_side_index)
+    placed_curve_points = placed_piece.get_curve_points_by_index(placed_piece_side_index)
+
+    # Rotate the candidate curve by the computed amount.
+    print(f"Rotate candidate by {piece_macro_rot} degrees around pivot {candidate_curve_points[0]}")
+    candidate_rotated = rotate_list_of_points(candidate_curve_points, piece_macro_rot, pivot=candidate_curve_points[0])
+    #candidate_rotated90 = rotate_list_of_points(candidate_curve_points, 90, pivot=candidate_curve_points[0])
+    #candidate_rotated180 = rotate_list_of_points(candidate_curve_points, 180, pivot=candidate_curve_points[0])
+    print(f"After rotation end points for candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}")
+
+    # if piece.info.id == 6 and placed_piece.info.id == 0:
+    #     show_list_of_points(candidate_curve_points, text="Candidate pre-rotation", max_side=1400, scale = 2.0)
+    #     show_list_of_points(candidate_rotated90, text="Candidate rotated 90", max_side=1400, scale = 2.0)
+    #     show_list_of_points(candidate_rotated180, text="Candidate rotated 180", max_side=1400, scale = 2.0)
+    #     show_list_of_points(candidate_rotated, text="Candidate rotated", max_side=1400, scale = 2.0)
+
+    # Ensure that all points on the curve are positive in X and Y
+    placed_curve_points = translate_points(placed_curve_points)
+    candidate_rotated = translate_points(candidate_rotated)
+    print(f"After translation end points for candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}")
+
+    # OK, the 2 curves are in the same general direction (X or Y) but the points
+    # might be going in the opposite directions. If so, correct it.
+    if dir in 'NS': # curves in X dir
+        if placed_curve_points[-1][0] < placed_curve_points[0][0]: placed_curve_points.reverse()
+        if candidate_rotated[-1][0] < candidate_rotated[0][0]: candidate_rotated.reverse()
+    else: # curves in Y direction
+        if placed_curve_points[-1][1] < placed_curve_points[0][1]: placed_curve_points.reverse()
+        if candidate_rotated[-1][1] < candidate_rotated[0][1]: candidate_rotated.reverse()
+
+    #print("    Curves should now have same dir and ordering (LtoR or TtoB) and be positive")
+    # print(f"    Candidate: {placed_curve_points[0]} -> {placed_curve_points[-1]}.    Placed: {candidate_rotated[0]} -> {candidate_rotated[-1]}")
+    max_x = max(max(x for x, _ in placed_curve_points), max(x for x, _ in candidate_rotated))
+    max_y = max(max(y for _, y in placed_curve_points), max(y for _, y in candidate_rotated))
+
+    print(f"    Candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}.    Placed: {placed_curve_points[0]} -> {placed_curve_points[-1]}")
+
+
+    # create blank image big enough to hold both curves
+    if True: # piece.info.id == 6 and placed_piece.info.id == 0:
+        curves_img  = np.zeros((max_y+10, max_x+10, 3), dtype=np.uint8)
+        for x,y in placed_curve_points:curves_img[y,x] = (0,255,0)
+        for x,y in candidate_rotated:curves_img[y,x] = (0,0,255)
+        show_image(curves_img, "curves",max_side=1400, scale = 2.0, wait_for_key=True)
+
+    # # debug
+    # piece_img = piece.get_curve_image(dir)
+    # # rotate piece_img by piece_macro_rot radians
+    # piece_img = cv2.warpAffine(piece_img, cv2.getRotationMatrix2D((piece_img.shape[1]//2,piece_img.shape[0]//2), piece_macro_rot, 1), (piece_img.shape[1],piece_img.shape[0]))
+    # show_image(piece_img, str="Candidate curve", max_side=1400, scale = 2.0, wait_for_key=True)
+    # placed_img = placed_piece.get_curve_image(opp_dir[dir])
+    # show_image(placed_img, str="Placed curve", max_side=1400, scale = 2.0, wait_for_key=True)
+    # cv2.destroyWindow("Candidate curve")
+    # cv2.destroyWindow("Placed curve")
 
 
 

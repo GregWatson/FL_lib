@@ -145,7 +145,8 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
     #     show_image(curve_img, str=f"Curve for {dir} Piece:  {info.id}", max_side=None, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
 
 
-    if debug:
+    if debug or piece.info.id in (0,6) :
+        print(f"process_piece: Showing rotated piece 6")
         try:
             rotated_edges_bgr # if earlier debug was on then this should be defined already
         except NameError:
@@ -174,6 +175,6 @@ def process_piece(piece: J_Piece, pre_processed_image: np.ndarray, debug:bool=Fa
             if len(p_tri.points) == 3:
                 draw_triangle(rotated_image, p_tri.points, color=(255,255,0), thickness=1)
 
-        show_image(rotated_image, str=f"FInal rotated image analysis {info.id}", max_side=1500, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
+        show_image(rotated_image, str=f"Final rotated image analysis {info.id}", max_side=1500, scale = 2.0, wait_for_key=True, interpolation=cv2.INTER_NEAREST)
 
     return True 

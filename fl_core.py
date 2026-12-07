@@ -11,6 +11,7 @@ def get_image_info(image):
 
 def rotate_point(point, center, angle_rad):
     # Rotate a point around a center by a given angle in radians.
+    # Angle is in radians, negative is counter-clockwise
     # Returns the new coordinates of the point after rotation.
     x, y = point
     cx, cy = center
@@ -38,6 +39,36 @@ def rotate_image(image, angle_rad):
     center = (width // 2, height // 2)
     rotation_matrix = cv2.getRotationMatrix2D(center, np.degrees(angle_rad), 1.0)
     return cv2.warpAffine(image, rotation_matrix, (width, height))
+
+# Rotate a list of (x,y) points.
+# Specify the pivot point and the angle (degrees)
+def rotate_list_of_points(points, angle_deg, pivot=(0.0, 0.0)):
+    # Convert inputs to NumPy arrays
+    pts = np.asarray(points, dtype=float)
+    pivot = np.asarray(pivot, dtype=float)
+
+    # Convert angle to radians and build the 2x2 rotation matrix
+    theta = np.radians(angle_deg)
+    c, s = np.cos(theta), np.sin(theta)
+    R = np.array([[c, -s], [s, c]])
+
+    # Shift to origin, rotate, and shift back
+    # Note: pts @ R.T handles an (N, 2) array of row vectors
+    rotated_pts = (pts - pivot) @ R.T + pivot
+
+    # return rotated points as list of integers
+    rotated_pts = rotated_pts.astype(int)
+    return rotated_pts.tolist()
+
+# Given a list of points, translate the points so that the x,y values 
+# have the smallest possible values and then add offset to x and y
+def translate_points(points, offset = 0):
+    pts = np.asarray(points, dtype=int)
+    min_x = pts[:,0].min()
+    min_y = pts[:,1].min()
+    return (pts - [min_x, min_y] + offset).tolist()
+
+
 
 def get_distance_between_2_points(pt1, pt2):
     return math.sqrt((pt1[0] - pt2[0])**2 + (pt1[1] - pt2[1])**2)
@@ -359,6 +390,16 @@ def show_image(img, str="Image", max_side=1000, scale= None,wait_for_key=True, i
         if k == 27:  # ESC key
             cv2.destroyAllWindows()
             sys.exit(1)
+
+def show_list_of_points(pts, text="Image",color=(0,0,255), max_side=1000, scale= None):
+    min_x = min(x for x,_ in pts)
+    min_y = min(y for _,y in pts)
+    max_x = max(x for x,_ in pts)
+    max_y = max(y for _,y in pts)
+    img = np.zeros((max_y-min_y+10, max(200, max_x-min_x+10), 3), dtype=np.uint8)
+    for x,y in pts:
+        img[y-min_y+5,x-min_x+5] = color
+    show_image(img, str=text, max_side = max_side, scale= scale, wait_for_key=True)
 
 def print_histogram(values, bin_labels):
     scale = max(values)/60
