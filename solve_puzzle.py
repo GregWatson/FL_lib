@@ -53,13 +53,13 @@ def build_top_edge(jigsaw: Jigsaw):
 
     return top_edge
 
-def find_and_place_best_piece_at_XY(jigsaw, x, y):
+def find_and_place_best_piece_at_XY(jigsaw, x, y, debug=False):
         if jigsaw.placed[y][x] != None: return
         print(f"\n---- Find and place best piece at ({x},{y}) ---------------------------------")
         constraints = jigsaw.get_placed_constraints(x=x, y=y)
         surrounding_pieces = jigsaw.get_surrounding_pieces(x=x,y=y)
         if (x==5 and y==5): print(f"    Constraints at ({x},{y}) are {constraints}")
-        (piece, dir, score) = find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, jigsaw.unplaced)
+        (piece, dir, score) = find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, jigsaw.unplaced, debug)
         if piece is None:
             raise ValueError(f"No suitable piece was found for ({x},{y}).")
         piece.set_orientation(dir)
@@ -67,7 +67,7 @@ def find_and_place_best_piece_at_XY(jigsaw, x, y):
         print(f"Adding {str(piece.info.piece_type)} piece {piece.info.id} to grid at ({x},{y}): {piece.print_edges()}")
         jigsaw.unplaced.remove(piece)
 
-def build_edges(jigsaw):
+def build_edges(jigsaw, debug=False):
     """ Build all edges for the jigsaw. One edge (top or left) is already constructed.
     """
     # print("Placing top edge")
@@ -77,22 +77,22 @@ def build_edges(jigsaw):
     for x in (0, jigsaw.dim[0]-1): # left edge, right edge
         print("Placing {} edge.".format("left" if x == 0 else "right"))
         for y in range(jigsaw.dim[1]):
-            find_and_place_best_piece_at_XY(jigsaw, x, y)
+            find_and_place_best_piece_at_XY(jigsaw, x, y, debug)
             new_image = jigsaw.create_image_of_jigsaw()
             show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
 
     print("Placing bottom edge")
     y = jigsaw.dim[1]-1 # bottom
     for x in range(jigsaw.dim[0]):
-        find_and_place_best_piece_at_XY(jigsaw, x, y)
+        find_and_place_best_piece_at_XY(jigsaw, x, y, debug)
         #new_image = jigsaw.create_image_of_jigsaw()
         #show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
 
-def fill_middle(jigsaw):
+def fill_middle(jigsaw, debug):
     """ Fill the pieces inside the jigsaw (not edge poieces)"""
     for x in range(1, jigsaw.dim[0]-1): 
         for y in range(1, jigsaw.dim[1]-1):
-            find_and_place_best_piece_at_XY(jigsaw, x, y)
+            find_and_place_best_piece_at_XY(jigsaw, x, y, debug)
             new_image = jigsaw.create_image_of_jigsaw()
             show_image(new_image, str="Jigsaw", max_side=1400, wait_for_key=True)
 
@@ -107,9 +107,9 @@ def solve_puzzle(jigsaw: Jigsaw, debug=False) -> bool:
     # It might not have been the top edge so move it if needed.
     jigsaw.place_top_edge(edge_pieces)
 
-    build_edges(jigsaw)
+    build_edges(jigsaw, debug)
 
-    fill_middle(jigsaw)
+    fill_middle(jigsaw, debug)
 
     return True
 

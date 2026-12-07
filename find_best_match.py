@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+from fl_match_curves import match_two_curves
 from fl_types import J_Piece, PieceType, SideType
 from show_matching_pair import show_matching_pair
 from fl_core import show_image, rotate_list_of_points, rotate_point, translate_points, show_list_of_points
@@ -8,7 +9,7 @@ opp_dir = { 'N':'S', 'W':'E', 'S':'N', 'E':'W'}
 
 # Given pieces p1 and p2 where p1 connects to p2 on p1's 'dir' side (dir in NESW),
 # compute the quality of the triangle match.
-def compute_triangle_match(p1: J_Piece, p2:J_Piece, dir:str):
+def compute_triangle_match(p1: J_Piece, p2:J_Piece, dir:str, debug=False):
     p1_idx = p1.dir[dir]
     p2_idx = p2.dir[opp_dir[dir]]
     p1_triangle = p1.rot['triangles'][p1_idx]
@@ -35,7 +36,7 @@ def compute_triangle_match(p1: J_Piece, p2:J_Piece, dir:str):
 
     return match_value
 
-def  get_curve_match_value(piece, placed_piece, dir):
+def  get_curve_match_value(piece, placed_piece, dir, debug=False):
     """dir is the side (NESW) of the candidate piece that could match with the placed piece"""
 
     # Need to get the index of the actual curve on the placed piece (not the dir)
@@ -60,11 +61,11 @@ def  get_curve_match_value(piece, placed_piece, dir):
     placed_curve_points = placed_piece.get_curve_points_by_index(placed_piece_side_index)
 
     # Rotate the candidate curve by the computed amount.
-    print(f"Rotate candidate by {piece_macro_rot} degrees around pivot {candidate_curve_points[0]}")
+    # print(f"Rotate candidate by {piece_macro_rot} degrees around pivot {candidate_curve_points[0]}")
     candidate_rotated = rotate_list_of_points(candidate_curve_points, piece_macro_rot, pivot=candidate_curve_points[0])
     #candidate_rotated90 = rotate_list_of_points(candidate_curve_points, 90, pivot=candidate_curve_points[0])
     #candidate_rotated180 = rotate_list_of_points(candidate_curve_points, 180, pivot=candidate_curve_points[0])
-    print(f"After rotation end points for candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}")
+    #print(f"After rotation end points for candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}")
 
     # if piece.info.id == 6 and placed_piece.info.id == 0:
     #     show_list_of_points(candidate_curve_points, text="Candidate pre-rotation", max_side=1400, scale = 2.0)
@@ -75,7 +76,7 @@ def  get_curve_match_value(piece, placed_piece, dir):
     # Ensure that all points on the curve are positive in X and Y
     placed_curve_points = translate_points(placed_curve_points)
     candidate_rotated = translate_points(candidate_rotated)
-    print(f"After translation end points for candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}")
+    #print(f"After translation end points for candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}")
 
     # OK, the 2 curves are in the same general direction (X or Y) but the points
     # might be going in the opposite directions. If so, correct it.
@@ -91,34 +92,25 @@ def  get_curve_match_value(piece, placed_piece, dir):
     max_x = max(max(x for x, _ in placed_curve_points), max(x for x, _ in candidate_rotated))
     max_y = max(max(y for _, y in placed_curve_points), max(y for _, y in candidate_rotated))
 
-    print(f"    Candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}.    Placed: {placed_curve_points[0]} -> {placed_curve_points[-1]}")
+    # print(f"    Candidate: {candidate_rotated[0]} -> {candidate_rotated[-1]}.    Placed: {placed_curve_points[0]} -> {placed_curve_points[-1]}")
 
 
     # create blank image big enough to hold both curves
-    if True: # piece.info.id == 6 and placed_piece.info.id == 0:
+    if debug:
         curves_img  = np.zeros((max_y+10, max_x+10, 3), dtype=np.uint8)
         for x,y in placed_curve_points:curves_img[y,x] = (0,255,0)
         for x,y in candidate_rotated:curves_img[y,x] = (0,0,255)
         show_image(curves_img, "curves",max_side=1400, scale = 2.0, wait_for_key=True)
 
-    # # debug
-    # piece_img = piece.get_curve_image(dir)
-    # # rotate piece_img by piece_macro_rot radians
-    # piece_img = cv2.warpAffine(piece_img, cv2.getRotationMatrix2D((piece_img.shape[1]//2,piece_img.shape[0]//2), piece_macro_rot, 1), (piece_img.shape[1],piece_img.shape[0]))
-    # show_image(piece_img, str="Candidate curve", max_side=1400, scale = 2.0, wait_for_key=True)
-    # placed_img = placed_piece.get_curve_image(opp_dir[dir])
-    # show_image(placed_img, str="Placed curve", max_side=1400, scale = 2.0, wait_for_key=True)
-    # cv2.destroyWindow("Candidate curve")
-    # cv2.destroyWindow("Placed curve")
+    # compute curve similarity
+    curve_similarity = match_two_curves(placed_curve_points, candidate_rotated)
 
-
-
-    return 0.0
+    return curve_similarity
 
 # Compute the quality of the match for the given piece, given the surrounding pieces.
 # surrounding_pieces is a map from direction (NESW) to either None or the piece that 
 # connected at that direction.
-def get_match_quality(piece, surrounding_pieces):
+def get_match_quality(piece, surrounding_pieces, debug=False):
 
     match_value = float(0.0)
     # For each side of the piece, compute a match value based on how well it fits
@@ -128,20 +120,21 @@ def get_match_quality(piece, surrounding_pieces):
         if not other_piece: continue
         # print(f"     Trying dir {dir} against piece {other_piece.info.id}")
 
-        match_difference = compute_triangle_match(piece, other_piece, dir)
-        match_value += match_difference
+        # match_difference = compute_triangle_match(piece, other_piece, dir, debug)
+        # match_value += match_difference
 
-        curve_match_value = get_curve_match_value(piece,other_piece,dir)
+        curve_match_value = get_curve_match_value(piece,other_piece,dir, debug)
         match_value += curve_match_value
 
-    print(f"    -- Match value for piece {piece.info.id} is {match_value}")
+
+    print(f"    -- Match value for piece {piece.info.id} is {match_value} ")
     return match_value
 
 # Given the one-to-four pieces surrounding an unplaced location, as well as the side
 # constraints of that location, find the best matching piece from a list of possibles.
 # Return the piece and the desired rotation dictionary.
 # Best match has lowest value.
-def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, possibles):
+def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, possibles, debug=False):
     best_piece = None
     best_score = float('inf')
     best_dir = None  # rotation for the best piece.
@@ -165,7 +158,7 @@ def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, po
             possible.set_orientation(possible_dir)
 
             # calculate the quality of the match using the surrounding pieces.
-            match_quality = get_match_quality(possible, surrounding_pieces)
+            match_quality = get_match_quality(possible, surrounding_pieces, debug)
             if match_quality < best_score: # smaller is better
                 # print(f"  Found smaller match deviation: {match_quality} for piece {possible.info.id}")
 
