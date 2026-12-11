@@ -1,4 +1,4 @@
-import cv2
+import sys
 import numpy as np
 from fl_types import J_Piece, PieceType, Jigsaw, SideType
 from find_best_match import find_best_match_given_surrounding_pieces
@@ -43,12 +43,12 @@ def build_top_edge(jigsaw: Jigsaw):
         else:
             constraints['P'] = [PieceType.EDGE ] # only
 
-        (piece, dir, score) = find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, jigsaw.unplaced)
+        (piece, dir, score, _) = find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, jigsaw.unplaced)
         if piece is None:
             raise ValueError("No suitable piece was found.")
         piece.set_orientation(dir)
         top_edge.append(piece)
-        print(f"Adding {str(piece.info.piece_type)} piece {piece.info.id} to initial edge.")
+        # print(f"Adding {str(piece.info.piece_type)} piece {piece.info.id} to initial edge.")
         jigsaw.unplaced.remove(piece)
 
     return top_edge
@@ -59,7 +59,7 @@ def find_and_place_best_piece_at_XY(jigsaw, x, y, debug=False):
         constraints = jigsaw.get_placed_constraints(x=x, y=y)
         surrounding_pieces = jigsaw.get_surrounding_pieces(x=x,y=y)
         if (x==5 and y==5): print(f"    Constraints at ({x},{y}) are {constraints}")
-        (piece, dir, score) = find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, jigsaw.unplaced, debug)
+        (piece, dir, score, _) = find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, jigsaw.unplaced, debug)
         if piece is None:
             raise ValueError(f"No suitable piece was found for ({x},{y}).")
         piece.set_orientation(dir)
@@ -89,14 +89,44 @@ def build_edges(jigsaw, debug=False):
         #show_image(new_image, str="Jigsaw", max_side=1000, wait_for_key=True)
 
 def fill_middle(jigsaw, debug):
-    """ Fill the pieces inside the jigsaw (not edge poieces)"""
+    """ Fill the pieces inside the jigsaw (not edge pieces)"""
     for x in range(1, jigsaw.dim[0]-1): 
         for y in range(1, jigsaw.dim[1]-1):
             find_and_place_best_piece_at_XY(jigsaw, x, y, debug)
             new_image = jigsaw.create_image_of_jigsaw()
             show_image(new_image, str="Jigsaw", max_side=1400, wait_for_key=True)
 
+def try_best_fit(jigsaw, debug=False):
+    best_piece = None
+    best_score = 1000
+    best_dir = None
+    best_x = None
+    best_y = None
+    best_num_sides = 0
+    for x in range(jigsaw.dim[0]):
+        for y in range(jigsaw.dim[1]):
+            if jigsaw.placed[y][x]: continue
 
+            if not jigsaw.location_is_placeable(x,y): continue
+
+            print(f"Can try placing at ({x},{y})")
+            constraints = jigsaw.get_placed_constraints(x=x, y=y)
+            surrounding_pieces = jigsaw.get_surrounding_pieces(x=x,y=y)
+            (piece, dir, score, num_sides) = find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, jigsaw.unplaced, debug)
+            if piece is None:
+                continue
+            if num_sides > best_num_sides or ( num_sides == best_num_sides and score < best_score):
+                print(f"  New best score is piece {piece.info.id} with score {score:.2f} at ({x},{y}). Num sides = {num_sides}")
+                best_piece = piece
+                best_score = score
+                best_dir = dir
+                best_x = x
+                best_y = y
+                best_num_sides = num_sides
+
+    if best_piece is not None:
+        return (best_piece, best_x, best_y, best_dir, best_score)
+    return (None, None, None, None, None)
 
 def solve_puzzle(jigsaw: Jigsaw, debug=False) -> bool:
 
@@ -107,9 +137,20 @@ def solve_puzzle(jigsaw: Jigsaw, debug=False) -> bool:
     # It might not have been the top edge so move it if needed.
     jigsaw.place_top_edge(edge_pieces)
 
-    build_edges(jigsaw, debug)
+    # 1st algorithm - build edges and then fill.
+    # build_edges(jigsaw, debug)
+    # fill_middle(jigsaw, debug)
 
-    fill_middle(jigsaw, debug)
+    # 2nd algorithm - look at all possible locations that can be placed and 
+    # place the one with the best fit. Repeat until done.
+    while True:
+        piece, x, y, dir, _ = try_best_fit(jigsaw)
+        if piece is None:
+            print("No piece was found for the best fit")
+            break
+        jigsaw.place_piece(piece, x,y,dir)
+        new_image = jigsaw.create_image_of_jigsaw()
+        show_image(new_image, str="Jigsaw", max_side=1400, wait_for_key=True)
 
     return True
 

@@ -54,7 +54,7 @@ def  get_curve_match_value(piece, placed_piece, dir, debug=False):
 
     num_90_cw_rots = ((candidate_target_side + 4) - candidate_side_index) % 4
 
-    print(f"Placed curve is side index {placed_piece_side_index}. Candidate is side index {candidate_side_index} and must go to side {candidate_target_side} so rot {num_90_cw_rots} 90 degree cw rots")
+    # print(f"Placed curve is side index {placed_piece_side_index}. Candidate is side index {candidate_side_index} and must go to side {candidate_target_side} so rot {num_90_cw_rots} 90 degree cw rots")
 
     piece_macro_rot = num_90_cw_rots * 90
     candidate_curve_points = piece.get_curve_points_by_index(candidate_side_index)
@@ -115,7 +115,7 @@ def get_match_quality(piece, surrounding_pieces, debug=False):
     match_value = float(0.0)
     # For each side of the piece, compute a match value based on how well it fits
     # the adjacent piece.
-
+    number_of_sides_compared = 0
     for dir, other_piece in surrounding_pieces.items(): # key is in NESW
         if not other_piece: continue
         # print(f"     Trying dir {dir} against piece {other_piece.info.id}")
@@ -125,19 +125,22 @@ def get_match_quality(piece, surrounding_pieces, debug=False):
 
         curve_match_value = get_curve_match_value(piece,other_piece,dir, debug)
         match_value += curve_match_value
+        number_of_sides_compared += 1
 
-
-    print(f"    -- Match value for piece {piece.info.id} is {match_value} ")
-    return match_value
+    # print(f"    -- Match value for piece {piece.info.id} is {match_value} ")
+    return number_of_sides_compared, match_value
 
 # Given the one-to-four pieces surrounding an unplaced location, as well as the side
 # constraints of that location, find the best matching piece from a list of possibles.
 # Return the piece and the desired rotation dictionary.
 # Best match has lowest value.
+# Always prefer locations that have more surrounding placed pieces.
 def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, possibles, debug=False):
     best_piece = None
     best_score = float('inf')
     best_dir = None  # rotation for the best piece.
+    best_num_sides = 0
+
     for c,v in constraints.items(): print(f"  Constraint {c} is {v}")
     for possible in possibles:
         # print(f"  -- Looking at piece {possible.info.id} of type {possible.info.piece_type}")
@@ -158,10 +161,11 @@ def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, po
             possible.set_orientation(possible_dir)
 
             # calculate the quality of the match using the surrounding pieces.
-            match_quality = get_match_quality(possible, surrounding_pieces, debug)
-            if match_quality < best_score: # smaller is better
-                # print(f"  Found smaller match deviation: {match_quality} for piece {possible.info.id}")
+            number_of_sides_compared, match_quality = get_match_quality(possible, surrounding_pieces, debug)
 
+            if number_of_sides_compared > best_num_sides or ( number_of_sides_compared == best_num_sides and match_quality < best_score): # smaller is better
+                print(f"  Found smaller match deviation: {match_quality} for piece {possible.info.id}. NUm sides = {number_of_sides_compared}")
+                best_num_sides = number_of_sides_compared
                 best_score = match_quality
                 best_piece = possible
                 best_dir = possible_dir
@@ -169,6 +173,8 @@ def find_best_match_given_surrounding_pieces(surrounding_pieces, constraints, po
         # restore original dir.
         possible.set_orientation(orig_dir)
 
-    return (best_piece, best_dir, best_score)
+    best_score = best_score/best_num_sides if best_num_sides > 0 else float('inf')
+
+    return (best_piece, best_dir, best_score, best_num_sides)
 
 

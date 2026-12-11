@@ -294,6 +294,15 @@ class Jigsaw:
         self.placed = [[None for _ in range(width)] for _ in range(height)]
         self.num_pieces = height * width
 
+    def location_is_placeable(self, x,y): 
+        """ at least one adjacent piece must be placed for this to be placeable"""
+        for adj in ((-1,0), (1,0), (0,-1), (0,1)):
+            xp = x + adj[0]
+            yp = y + adj[1]
+            if xp <0 or xp >= self.dim[0] or yp <0 or yp >= self.dim[1]: continue
+            if self.placed[yp][xp]: return True
+        return False
+    
     def set_order(self, pieces):
         """Given a list of pieces, order them from top left to bottom right, going row by row.
            Use the centroid to determine location.
@@ -370,6 +379,11 @@ class Jigsaw:
 
         return constraints
 
+    def place_piece(self, piece, x, y, dir):
+        piece.set_orientation(dir)
+        self.placed[y][x] = piece
+        print(f"Adding {str(piece.info.piece_type)} piece {piece.info.id} to grid at ({x},{y}): {piece.print_edges()}")
+        self.unplaced.remove(piece)
 
     def place_top_edge(self, top_edge):
         """ We constructed param top_edge assuming that it might be the top edge,
@@ -407,7 +421,7 @@ class Jigsaw:
                 tly = self.placed[y][x-1].rot['bounding_box'][1][1]
         elif y > 0 and self.placed[y-1][x] is not None:
                 tly = self.compute_tlx_tly_for_piece(x,y-1)[1] + self.placed[y-1][x].rot['bounding_box'][1][1]
-                tlx = self.placed[y][x-1].rot['bounding_box'][1][0]
+                tlx = self.placed[y-1][x].rot['bounding_box'][1][0]
         else:
             assert (x == 0 and y == 0), "Cannot determine tlx, tly as no adjacent piece found."
         return (tlx, tly)
